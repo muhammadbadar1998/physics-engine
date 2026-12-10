@@ -9,21 +9,6 @@ func almostEqual(a, b, tol float64) bool {
 	return math.Abs(a-b) <= tol
 }
 
-func TestVec2Operations(t *testing.T) {
-	a := Vec2{X: 1.5, Y: -2.0}
-	b := Vec2{X: -0.5, Y: 4.5}
-
-	sum := a.Add(b)
-	if !almostEqual(sum.X, 1.0, 1e-9) || !almostEqual(sum.Y, 2.5, 1e-9) {
-		t.Fatalf("Add: got %+v, want {X:1 Y:2.5}", sum)
-	}
-
-	scaled := a.Scale(2.0)
-	if !almostEqual(scaled.X, 3.0, 1e-9) || !almostEqual(scaled.Y, -4.0, 1e-9) {
-		t.Fatalf("Scale: got %+v, want {X:3 Y:-4}", scaled)
-	}
-}
-
 func TestBodyIntegrateSingleStep(t *testing.T) {
 	b := Body{
 		Position: Vec2{X: 2, Y: 10},

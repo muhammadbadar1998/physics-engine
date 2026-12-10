@@ -99,3 +99,23 @@ func TestWorldStepEnforcesBounds(t *testing.T) {
 		t.Fatalf("Velocity.Y bounced off floor: got %v, want 2.0", b.Velocity.Y)
 	}
 }
+
+func TestWorldStepResolvesCircleCollisions(t *testing.T) {
+	w := NewWorld(nil)
+	w.Gravity = Vec2{}
+
+	aIdx := w.AddBody(Body{Position: Vec2{X: 0, Y: 5}, Velocity: Vec2{X: 5, Y: 0}, Radius: 0.5, Mass: 1, Restitution: 1})
+	bIdx := w.AddBody(Body{Position: Vec2{X: 1.5, Y: 5}, Velocity: Vec2{X: -5, Y: 0}, Radius: 0.5, Mass: 1, Restitution: 1})
+
+	// After 0.1s, centers move to 0.5 and 1.0 -> distance 0.5 < radiusSum 1.0.
+	w.Step(0.1)
+
+	if w.Bodies[aIdx].Velocity.X >= 0 || w.Bodies[bIdx].Velocity.X <= 0 {
+		t.Fatalf("expected bodies to bounce apart: a.Vx=%v b.Vx=%v",
+			w.Bodies[aIdx].Velocity.X, w.Bodies[bIdx].Velocity.X)
+	}
+	if !almostEqual(w.Bodies[bIdx].Position.X-w.Bodies[aIdx].Position.X, 1.0, 1e-9) {
+		t.Fatalf("expected separated distance 1.0, got %v",
+			w.Bodies[bIdx].Position.X-w.Bodies[aIdx].Position.X)
+	}
+}

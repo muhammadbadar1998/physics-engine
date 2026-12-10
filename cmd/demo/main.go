@@ -21,6 +21,8 @@ const (
 	floorY             = 1.0
 	defaultRadius      = 0.4
 	defaultMass        = 1.0
+	heavyRadius        = 0.65
+	heavyMass          = 3.0
 	defaultRestitution = 0.75
 	defaultDrag        = 0.15
 	windForce          = 15.0 // Newtons
@@ -34,6 +36,7 @@ var (
 	floorLineColor = color.RGBA{R: 94, G: 204, B: 179, A: 255}
 	wallLineColor  = color.RGBA{R: 72, G: 112, B: 132, A: 255}
 	ballColor      = color.RGBA{R: 96, G: 189, B: 255, A: 255}
+	heavyBallColor = color.RGBA{R: 255, G: 138, B: 101, A: 255}
 	vectorColor    = color.RGBA{R: 255, G: 206, B: 86, A: 255}
 )
 
@@ -73,7 +76,13 @@ func (g *Game) reset() {
 	w := engine.NewWorld(&bounds)
 	w.Drag = defaultDrag
 	w.AddBody(engine.Body{
-		Position:    engine.Vec2{X: 8, Y: 10.5},
+		Position:    engine.Vec2{X: 7.7, Y: 10.5},
+		Radius:      defaultRadius,
+		Mass:        defaultMass,
+		Restitution: defaultRestitution,
+	})
+	w.AddBody(engine.Body{
+		Position:    engine.Vec2{X: 8.2, Y: 7.0},
 		Radius:      defaultRadius,
 		Mass:        defaultMass,
 		Restitution: defaultRestitution,
@@ -81,20 +90,20 @@ func (g *Game) reset() {
 	g.world = w
 }
 
-func (g *Game) spawnAt(pos engine.Vec2) {
-	if pos.X < defaultRadius {
-		pos.X = defaultRadius
-	} else if pos.X > worldWidth-defaultRadius {
-		pos.X = worldWidth - defaultRadius
+func (g *Game) spawnAt(pos engine.Vec2, radius, mass float64) {
+	if pos.X < radius {
+		pos.X = radius
+	} else if pos.X > worldWidth-radius {
+		pos.X = worldWidth - radius
 	}
-	if pos.Y < floorY+defaultRadius {
-		pos.Y = floorY + defaultRadius
+	if pos.Y < floorY+radius {
+		pos.Y = floorY + radius
 	}
 
 	g.world.AddBody(engine.Body{
 		Position:    pos,
-		Radius:      defaultRadius,
-		Mass:        defaultMass,
+		Radius:      radius,
+		Mass:        mass,
 		Restitution: defaultRestitution,
 	})
 }
@@ -111,7 +120,11 @@ func (g *Game) Update() error {
 	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		cx, cy := ebiten.CursorPosition()
-		g.spawnAt(screenToWorld(cx, cy))
+		g.spawnAt(screenToWorld(cx, cy), defaultRadius, defaultMass)
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+		cx, cy := ebiten.CursorPosition()
+		g.spawnAt(screenToWorld(cx, cy), heavyRadius, heavyMass)
 	}
 
 	if !g.paused {
@@ -142,7 +155,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	for _, b := range g.world.Bodies {
 		bx, by := worldToScreen(b.Position)
 		br := float32(b.Radius * pixelsPerMeter)
-		vector.FillCircle(screen, bx, by, br, ballColor, true)
+		clr := ballColor
+		if b.Mass > defaultMass {
+			clr = heavyBallColor
+		}
+		vector.FillCircle(screen, bx, by, br, clr, true)
 
 		if g.showVectors {
 			tip := b.Position.Add(b.Velocity.Scale(vectorScale))
@@ -167,7 +184,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 
 	hud := fmt.Sprintf(
-		"State: %s  |  Bodies: %d  |  Drag: %.2f  |  Vectors: %s\nBall[0] Pos: (%.2f, %.2f) m  Vel: (%.2f, %.2f) m/s\n[Click] Spawn  [Left/Right] Wind  [V] Vectors  [Space/R] Reset  [P] Pause",
+		"State: %s  |  Bodies: %d  |  Drag: %.2f  |  Vectors: %s\nBall[0] Pos: (%.2f, %.2f) m  Vel: (%.2f, %.2f) m/s\n[L-Click] Ball  [R-Click] Heavy  [Left/Right] Wind  [V] Vectors  [Space/R] Reset  [P] Pause",
 		state, len(g.world.Bodies), g.world.Drag, vectorsState,
 		firstPos.X, firstPos.Y,
 		firstVel.X, firstVel.Y,
@@ -205,7 +222,7 @@ func (g *Game) Layout(_, _ int) (int, int) {
 
 func main() {
 	ebiten.SetWindowSize(screenWidth, screenHeight)
-	ebiten.SetWindowTitle("Physics Engine - PR #3: World, Forces & Walls")
+	ebiten.SetWindowTitle("Physics Engine - PR #4: Circle Collisions")
 	if err := ebiten.RunGame(NewGame()); err != nil {
 		log.Fatal(err)
 	}
