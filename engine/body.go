@@ -13,6 +13,14 @@ type Body struct {
 	Restitution float64 // Bounciness in [0, 1] (0 = inelastic, 1 = perfectly elastic)
 }
 
+// InverseMass returns 1/Mass for dynamic bodies, or 0 for static bodies (Mass <= 0).
+func (b Body) InverseMass() float64 {
+	if b.Mass <= 0 {
+		return 0
+	}
+	return 1.0 / b.Mass
+}
+
 // ApplyForce accumulates an external force f (in Newtons) onto the body for the next step.
 func (b *Body) ApplyForce(f Vec2) {
 	b.Force = b.Force.Add(f)

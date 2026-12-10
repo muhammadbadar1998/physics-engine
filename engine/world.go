@@ -24,8 +24,8 @@ func (w *World) AddBody(b Body) int {
 }
 
 // Step advances all bodies in the world by dt seconds:
-// integrates forces (gravity, accumulated external forces, linear drag),
-// clears per-step forces, and resolves optional boundary collisions.
+// integrates forces, resolves pairwise circle-circle collisions, and enforces
+// optional boundary walls.
 func (w *World) Step(dt float64) {
 	if dt <= 0 {
 		return
@@ -33,22 +33,35 @@ func (w *World) Step(dt float64) {
 
 	for i := range w.Bodies {
 		b := &w.Bodies[i]
-		if b.Mass <= 0 {
+		invMass := b.InverseMass()
+		if invMass == 0 {
 			b.ClearForces()
 			continue
 		}
 
 		// F = m*a  =>  a = g + F_ext/m - (drag/m)*v
-		accel := w.Gravity.Add(b.Force.Scale(1.0 / b.Mass))
+		accel := w.Gravity.Add(b.Force.Scale(invMass))
 		if w.Drag > 0 {
-			accel = accel.Add(b.Velocity.Scale(-w.Drag / b.Mass))
+			accel = accel.Add(b.Velocity.Scale(-w.Drag * invMass))
 		}
 
 		b.Integrate(dt, accel)
 		b.ClearForces()
+	}
 
-		if w.Bounds != nil {
-			ResolveBounds(b, *w.Bounds)
+	// Resolve pairwise circle-circle collisions.
+	for i := 0; i < len(w.Bodies); i++ {
+		for j := i + 1; j < len(w.Bodies); j++ {
+			ResolveCircleCollision(&w.Bodies[i], &w.Bodies[j])
+		}
+	}
+
+	if w.Bounds != nil {
+		for i := range w.Bodies {
+			b := &w.Bodies[i]
+			if b.InverseMass() > 0 {
+				ResolveBounds(b, *w.Bounds)
+			}
 		}
 	}
 }
