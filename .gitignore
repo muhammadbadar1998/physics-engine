@@ -1,0 +1,16 @@
+# Compiled binaries
+/demo
+/physics-engine
+*.exe
+*.out
+*.test
+
+# Go workspace / vendor / coverage
+/coverage.out
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
