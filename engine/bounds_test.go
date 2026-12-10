@@ -150,3 +150,69 @@ func TestResolveFloorClampsRestitution(t *testing.T) {
 		t.Fatalf("restitution > 1 should clamp to 1: got %v", bOver.Velocity.Y)
 	}
 }
+
+func TestResolveBoundsLeftWall(t *testing.T) {
+	bounds := Bounds{MinX: 0, MaxX: 16, MinY: 1}
+	b := Body{
+		Position:    Vec2{X: 0.2, Y: 5},
+		Velocity:    Vec2{X: -4.0, Y: 1.0},
+		Radius:      0.5,
+		Restitution: 0.5,
+	}
+
+	if !ResolveBounds(&b, bounds) {
+		t.Fatalf("expected left wall collision")
+	}
+	if !almostEqual(b.Position.X, 0.5, 1e-9) {
+		t.Fatalf("Position.X: got %v, want 0.5", b.Position.X)
+	}
+	if !almostEqual(b.Velocity.X, 2.0, 1e-9) {
+		t.Fatalf("Velocity.X: got %v, want 2.0", b.Velocity.X)
+	}
+	if !almostEqual(b.Velocity.Y, 1.0, 1e-9) {
+		t.Fatalf("Velocity.Y should be unchanged: got %v, want 1.0", b.Velocity.Y)
+	}
+}
+
+func TestResolveBoundsRightWall(t *testing.T) {
+	bounds := Bounds{MinX: 0, MaxX: 16, MinY: 1}
+	b := Body{
+		Position:    Vec2{X: 15.8, Y: 5},
+		Velocity:    Vec2{X: 6.0, Y: -2.0},
+		Radius:      0.5,
+		Restitution: 0.75,
+	}
+
+	if !ResolveBounds(&b, bounds) {
+		t.Fatalf("expected right wall collision")
+	}
+	if !almostEqual(b.Position.X, 15.5, 1e-9) {
+		t.Fatalf("Position.X: got %v, want 15.5", b.Position.X)
+	}
+	if !almostEqual(b.Velocity.X, -4.5, 1e-9) {
+		t.Fatalf("Velocity.X: got %v, want -4.5", b.Velocity.X)
+	}
+	if !almostEqual(b.Velocity.Y, -2.0, 1e-9) {
+		t.Fatalf("Velocity.Y should be unchanged: got %v, want -2.0", b.Velocity.Y)
+	}
+}
+
+func TestResolveBoundsCornerCollision(t *testing.T) {
+	bounds := Bounds{MinX: 0, MaxX: 16, MinY: 1}
+	b := Body{
+		Position:    Vec2{X: 0.1, Y: 1.2},
+		Velocity:    Vec2{X: -4.0, Y: -8.0},
+		Radius:      0.5,
+		Restitution: 0.5,
+	}
+
+	if !ResolveBounds(&b, bounds) {
+		t.Fatalf("expected corner collision")
+	}
+	if !almostEqual(b.Position.X, 0.5, 1e-9) || !almostEqual(b.Position.Y, 1.5, 1e-9) {
+		t.Fatalf("Position: got %+v, want {X:0.5 Y:1.5}", b.Position)
+	}
+	if !almostEqual(b.Velocity.X, 2.0, 1e-9) || !almostEqual(b.Velocity.Y, 4.0, 1e-9) {
+		t.Fatalf("Velocity: got %+v, want {X:2 Y:4}", b.Velocity)
+	}
+}

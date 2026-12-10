@@ -7,8 +7,20 @@ var Gravity = Vec2{X: 0, Y: -9.81}
 type Body struct {
 	Position    Vec2    // Center position in meters
 	Velocity    Vec2    // Linear velocity in m/s
+	Force       Vec2    // Accumulated net force in Newtons for the current step
 	Radius      float64 // Radius in meters
+	Mass        float64 // Mass in kg (<= 0 denotes a static, immovable body)
 	Restitution float64 // Bounciness in [0, 1] (0 = inelastic, 1 = perfectly elastic)
+}
+
+// ApplyForce accumulates an external force f (in Newtons) onto the body for the next step.
+func (b *Body) ApplyForce(f Vec2) {
+	b.Force = b.Force.Add(f)
+}
+
+// ClearForces resets the accumulated force vector to zero.
+func (b *Body) ClearForces() {
+	b.Force = Vec2{}
 }
 
 // Integrate advances the body state by dt seconds under constant acceleration

@@ -16,10 +16,15 @@ const (
 	screenWidth        = 800
 	screenHeight       = 600
 	pixelsPerMeter     = 50.0 // 800x600 viewport = 16m x 12m
+	worldWidth         = screenWidth / pixelsPerMeter
 	fixedDT            = 1.0 / 60.0
 	floorY             = 1.0
 	defaultRadius      = 0.4
+	defaultMass        = 1.0
 	defaultRestitution = 0.75
+	defaultDrag        = 0.15
+	windForce          = 15.0 // Newtons
+	vectorScale        = 0.15 // seconds of velocity shown as arrow length
 )
 
 var (
@@ -27,7 +32,9 @@ var (
 	gridColor      = color.RGBA{R: 38, G: 45, B: 58, A: 255}
 	floorFillColor = color.RGBA{R: 32, G: 40, B: 52, A: 255}
 	floorLineColor = color.RGBA{R: 94, G: 204, B: 179, A: 255}
+	wallLineColor  = color.RGBA{R: 72, G: 112, B: 132, A: 255}
 	ballColor      = color.RGBA{R: 96, G: 189, B: 255, A: 255}
+	vectorColor    = color.RGBA{R: 255, G: 206, B: 86, A: 255}
 )
 
 // worldToScreen converts world coordinates in meters (+Y up) to screen pixels (+Y down).
@@ -46,34 +53,48 @@ func screenToWorld(sx, sy int) engine.Vec2 {
 }
 
 type Game struct {
-	balls  []engine.Body
-	paused bool
+	world       *engine.World
+	paused      bool
+	showVectors bool
 }
 
 func NewGame() *Game {
-	g := &Game{}
+	g := &Game{showVectors: true}
 	g.reset()
 	return g
 }
 
 func (g *Game) reset() {
-	g.balls = []engine.Body{
-		{
-			Position:    engine.Vec2{X: 8, Y: 10.5},
-			Radius:      defaultRadius,
-			Restitution: defaultRestitution,
-		},
+	bounds := engine.Bounds{
+		MinX: 0,
+		MaxX: worldWidth,
+		MinY: floorY,
 	}
+	w := engine.NewWorld(&bounds)
+	w.Drag = defaultDrag
+	w.AddBody(engine.Body{
+		Position:    engine.Vec2{X: 8, Y: 10.5},
+		Radius:      defaultRadius,
+		Mass:        defaultMass,
+		Restitution: defaultRestitution,
+	})
+	g.world = w
 }
 
 func (g *Game) spawnAt(pos engine.Vec2) {
-	minY := floorY + defaultRadius
-	if pos.Y < minY {
-		pos.Y = minY
+	if pos.X < defaultRadius {
+		pos.X = defaultRadius
+	} else if pos.X > worldWidth-defaultRadius {
+		pos.X = worldWidth - defaultRadius
 	}
-	g.balls = append(g.balls, engine.Body{
+	if pos.Y < floorY+defaultRadius {
+		pos.Y = floorY + defaultRadius
+	}
+
+	g.world.AddBody(engine.Body{
 		Position:    pos,
 		Radius:      defaultRadius,
+		Mass:        defaultMass,
 		Restitution: defaultRestitution,
 	})
 }
@@ -85,16 +106,30 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyP) {
 		g.paused = !g.paused
 	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyV) {
+		g.showVectors = !g.showVectors
+	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		cx, cy := ebiten.CursorPosition()
 		g.spawnAt(screenToWorld(cx, cy))
 	}
 
 	if !g.paused {
-		for i := range g.balls {
-			g.balls[i].Integrate(fixedDT, engine.Gravity)
-			engine.ResolveFloor(&g.balls[i], floorY)
+		windX := 0.0
+		if ebiten.IsKeyPressed(ebiten.KeyLeft) {
+			windX -= windForce
 		}
+		if ebiten.IsKeyPressed(ebiten.KeyRight) {
+			windX += windForce
+		}
+		if windX != 0 {
+			wind := engine.Vec2{X: windX, Y: 0}
+			for i := range g.world.Bodies {
+				g.world.Bodies[i].ApplyForce(wind)
+			}
+		}
+
+		g.world.Step(fixedDT)
 	}
 	return nil
 }
@@ -102,42 +137,56 @@ func (g *Game) Update() error {
 func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(bgColor)
 	drawGrid(screen)
-	drawFloor(screen)
+	drawBounds(screen)
 
-	for _, b := range g.balls {
+	for _, b := range g.world.Bodies {
 		bx, by := worldToScreen(b.Position)
 		br := float32(b.Radius * pixelsPerMeter)
 		vector.FillCircle(screen, bx, by, br, ballColor, true)
+
+		if g.showVectors {
+			tip := b.Position.Add(b.Velocity.Scale(vectorScale))
+			tx, ty := worldToScreen(tip)
+			vector.StrokeLine(screen, bx, by, tx, ty, 2, vectorColor, true)
+		}
 	}
 
 	state := "RUNNING"
 	if g.paused {
 		state = "PAUSED"
 	}
+	vectorsState := "OFF"
+	if g.showVectors {
+		vectorsState = "ON"
+	}
 
 	var firstPos, firstVel engine.Vec2
-	if len(g.balls) > 0 {
-		firstPos = g.balls[0].Position
-		firstVel = g.balls[0].Velocity
+	if len(g.world.Bodies) > 0 {
+		firstPos = g.world.Bodies[0].Position
+		firstVel = g.world.Bodies[0].Velocity
 	}
 
 	hud := fmt.Sprintf(
-		"State: %s  |  Bodies: %d  |  Restitution: %.2f\nBall[0] Pos: (%.2f, %.2f) m  Vel: (%.2f, %.2f) m/s\n[Click] Spawn  [Space/R] Reset  [P] Pause",
-		state, len(g.balls), defaultRestitution,
+		"State: %s  |  Bodies: %d  |  Drag: %.2f  |  Vectors: %s\nBall[0] Pos: (%.2f, %.2f) m  Vel: (%.2f, %.2f) m/s\n[Click] Spawn  [Left/Right] Wind  [V] Vectors  [Space/R] Reset  [P] Pause",
+		state, len(g.world.Bodies), g.world.Drag, vectorsState,
 		firstPos.X, firstPos.Y,
 		firstVel.X, firstVel.Y,
 	)
 	ebitenutil.DebugPrint(screen, hud)
 }
 
-func drawFloor(screen *ebiten.Image) {
+func drawBounds(screen *ebiten.Image) {
 	_, fy := worldToScreen(engine.Vec2{X: 0, Y: floorY})
 	vector.FillRect(screen, 0, fy, screenWidth, float32(screenHeight)-fy, floorFillColor, false)
 	vector.StrokeLine(screen, 0, fy, screenWidth, fy, 2, floorLineColor, false)
+
+	// Subtle side-wall borders inside the left and right edges.
+	vector.StrokeLine(screen, 1, 0, 1, fy, 2, wallLineColor, false)
+	vector.StrokeLine(screen, screenWidth-1, 0, screenWidth-1, fy, 2, wallLineColor, false)
 }
 
 func drawGrid(screen *ebiten.Image) {
-	worldW := int(screenWidth / pixelsPerMeter)
+	worldW := int(worldWidth)
 	worldH := int(screenHeight / pixelsPerMeter)
 
 	for mx := 1; mx < worldW; mx++ {
@@ -156,7 +205,7 @@ func (g *Game) Layout(_, _ int) (int, int) {
 
 func main() {
 	ebiten.SetWindowSize(screenWidth, screenHeight)
-	ebiten.SetWindowTitle("Physics Engine - PR #2: Floor Bounce")
+	ebiten.SetWindowTitle("Physics Engine - PR #3: World, Forces & Walls")
 	if err := ebiten.RunGame(NewGame()); err != nil {
 		log.Fatal(err)
 	}
